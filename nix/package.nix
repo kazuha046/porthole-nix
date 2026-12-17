@@ -87,7 +87,17 @@ stdenv.mkDerivation {
     rm -f $out/share/porthole/.porthole-portable
     rm -f $out/share/porthole/.porthole-files.json
 
-    chmod +x $out/share/porthole/linux-x86_64/porthole
+    archDir="linux-${stdenv.hostPlatform.parsed.cpu.name}"
+    if [ ! -d "$out/share/porthole/$archDir" ]; then
+      # Fallback for naming differences (e.g. x86_64/amd64, aarch64/arm64).
+      archDir="$(find "$out/share/porthole" -maxdepth 1 -type d -name 'linux-*' -printf '%f\n' | head -n1)"
+    fi
+    if [ -z "$archDir" ] || [ ! -d "$out/share/porthole/$archDir" ]; then
+      echo "Could not find linux-* payload directory in release archive" >&2
+      exit 1
+    fi
+
+    chmod +x "$out/share/porthole/$archDir/porthole"
     chmod +x $out/share/porthole/porthole
     chmod +x $out/share/porthole/porthole-firewall.sh
     chmod +x $out/share/porthole/install-steam-runtime.sh || true
@@ -95,7 +105,7 @@ stdenv.mkDerivation {
     # Use the upstream launcher so the bundle layout is preserved
     # (addons, libsteam_api.so next to the binary, etc.).
     makeWrapper $out/share/porthole/porthole $out/bin/porthole \
-      --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath runtimeLibs}:$out/share/porthole/linux-x86_64"
+      --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath runtimeLibs}:$out/share/porthole/$archDir"
 
     runHook postInstall
   '';
