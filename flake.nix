@@ -3,55 +3,57 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    flake-utils.url = "github:numtide/flake-utils";
   };
 
-  outputs = { self, nixpkgs, flake-utils }:
-    flake-utils.lib.eachDefaultSystem (system:
-      let
-        pkgs = import nixpkgs { inherit system; };
-        lib = pkgs.lib;
+  outputs = { self, nixpkgs }:
+    let
+      inherit (nixpkgs) lib;
+      systems = [ "x86_64-linux" "aarch64-linux" ];
+      forEachSystem = lib.genAttrs systems;
 
-        version = "4.0.0";
+      mkPorthole = pkgs:
+        let
+          version = "4.0.0";
 
-        sources = {
-          x86_64-linux = {
-            url = "https://github.com/SeStudio/porthole/releases/download/v${version}/porthole-${version}-linux-x86_64.zip";
-            hash = "sha256-xhqa6aZvGkS6NuzjyYXJYyI85keD5dGvs/FT7QmUyA4=";
+          sources = {
+            x86_64-linux = {
+              url = "https://github.com/SeStudio/porthole/releases/download/v${version}/porthole-${version}-linux-x86_64.zip";
+              hash = "sha256-xhqa6aZvGkS6NuzjyYXJYyI85keD5dGvs/FT7QmUyA4=";
+            };
+            aarch64-linux = {
+              url = "https://github.com/SeStudio/porthole/releases/download/v${version}/porthole-${version}-linux-aarch64.zip";
+              hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="; # TODO: update hash for aarch64
+            };
           };
-          aarch64-linux = {
-            url = "https://github.com/SeStudio/porthole/releases/download/v${version}/porthole-${version}-linux-aarch64.zip";
-            hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="; # update when building on aarch64
+
+          source =
+            sources.${pkgs.stdenv.hostPlatform.system}
+              or (throw "porthole: unsupported platform ${pkgs.stdenv.hostPlatform.system}");
+
+          src = pkgs.fetchzip {
+            inherit (source) url hash;
+            stripRoot = false;
           };
-        };
 
-        source = sources.${system} or (throw "porthole: unsupported system ${system}");
-
-        src = pkgs.fetchzip {
-          inherit (source) url hash;
-          stripRoot = false;
-        };
-
-        runtimeLibs = with pkgs; [
-          # Graphics/windowing libs that may be dlopen'd by wgpu/iced-winit.
-          vulkan-loader
-          libGL
-          libxkbcommon
-          wayland
-          libx11
-          libxcursor
-          libxrandr
-          libxi
-          libxext
-          libxfixes
-          libxcb
-          libxrender
-          dbus
-          stdenv.cc.cc.lib
-        ];
-      in
-      {
-        packages.default = pkgs.stdenv.mkDerivation {
+          runtimeLibs = with pkgs; [
+            # Graphics/windowing libraries that may be dlopen'd by wgpu/iced.
+            vulkan-loader
+            libGL
+            libxkbcommon
+            wayland
+            libx11
+            libxcursor
+            libxrandr
+            libxi
+            libxext
+            libxfixes
+            libxcb
+            libxrender
+            dbus
+            stdenv.cc.cc.lib
+          ];
+        in
+        pkgs.stdenv.mkDerivation {
           pname = "porthole";
           inherit version src;
 
@@ -61,14 +63,12 @@
           ];
 
           buildInputs = runtimeLibs ++ [
-            # for autoPatchelf to satisfy DT_NEEDED
             pkgs.stdenv.cc.cc.lib
           ];
 
-          # Nothing to build; this is a prebuilt release bundle.
+          # Prebuilt release bundle; nothing to compile.
           dontConfigure = true;
           dontBuild = true;
-          # autoPatchelf will patch ELFs in the fixup phase
           dontStrip = true;
 
           installPhase = ''
@@ -77,7 +77,7 @@
             mkdir -p $out/share/porthole $out/bin
             cp -r . $out/share/porthole/
 
-            # Nix store is read-only; remove portable markers so the app doesn't
+            # Nix store is read-only; remove portable markers so the app does not
             # treat it as a self-updatable portable install.
             rm -f $out/share/porthole/.porthole-portable
             rm -f $out/share/porthole/.porthole-files.json
@@ -87,36 +87,89 @@
             chmod +x $out/share/porthole/porthole-firewall.sh
             chmod +x $out/share/porthole/install-steam-runtime.sh || true
 
-            # Convenience wrapper so `nix run` / profile install works.
-            # Use the upstream launcher so it preserves the bundle layout (addons,
-            # libsteam_api.so next to the binary, etc.).
+            # Use the upstream launcher so the bundle layout is preserved
+            # (addons, libsteam_api.so next to the binary, etc.).
             makeWrapper $out/share/porthole/porthole $out/bin/porthole \
               --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath runtimeLibs}:$out/share/porthole/linux-x86_64"
 
             runHook postInstall
           '';
 
-          # The launcher resolves itself via readlink -f and looks for binaries relative
-          # to its directory, so wrapping the launcher in-place is fine (makeWrapper
-          # moves the original aside and creates a shell wrapper).
-
-          meta = with lib; {
+          meta = {
             description = "Play multiplayer games together without port forwarding";
             homepage = "https://github.com/SeStudio/porthole";
-            license = with licenses; [ gpl3Plus ];
+            license = with lib.licenses; [ gpl3Plus ];
+            # aarch64-linux release exists upstream, but the hash is not pinned yet.
             platforms = [ "x86_64-linux" ];
             mainProgram = "porthole";
-            sourceProvenance = with sourceTypes; [ binaryNativeCode ];
+            sourceProvenance = with lib.sourceTypes; [ binaryNativeCode ];
+          };
+        };
+    in
+    {
+      packages = forEachSystem (platform:
+        let
+          pkgs = nixpkgs.legacyPackages.${platform};
+        in
+        {
+          porthole = mkPorthole pkgs;
+          default = self.packages.${platform}.porthole;
+        });
+
+      apps = forEachSystem (platform: {
+        default = {
+          type = "app";
+          program = "${self.packages.${platform}.default}/bin/porthole";
+        };
+      });
+
+      overlays.default = final: _prev: {
+        porthole = mkPorthole final;
+      };
+
+      nixosModules.default = { config, lib, pkgs, ... }:
+        let
+          cfg = config.programs.porthole;
+        in
+        {
+          options.programs.porthole = {
+            enable = lib.mkEnableOption "Porthole";
+
+            package = lib.mkOption {
+              type = lib.types.package;
+              default = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
+              defaultText = lib.literalExpression "inputs.porthole.packages.${pkgs.stdenv.hostPlatform.system}.default";
+              description = "The Porthole package to install.";
+            };
+          };
+
+          config = lib.mkIf cfg.enable {
+            environment.systemPackages = [ cfg.package ];
           };
         };
 
-        apps.default = {
-          type = "app";
-          program = "${self.packages.${system}.default}/bin/porthole";
+      homeManagerModules.default = { config, lib, pkgs, ... }:
+        let
+          cfg = config.programs.porthole;
+        in
+        {
+          options.programs.porthole = {
+            enable = lib.mkEnableOption "Porthole";
+
+            package = lib.mkOption {
+              type = lib.types.package;
+              default = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
+              defaultText = lib.literalExpression "inputs.porthole.packages.${pkgs.stdenv.hostPlatform.system}.default";
+              description = "The Porthole package to install.";
+            };
+          };
+
+          config = lib.mkIf cfg.enable {
+            home.packages = [ cfg.package ];
+          };
         };
 
-        devShells.default = pkgs.mkShell {
-          packages = [ self.packages.${system}.default ];
-        };
-      });
+      # Alias for consumers that use homeModules.
+      homeModules.default = self.homeManagerModules.default;
+    };
 }
