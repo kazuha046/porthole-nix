@@ -11,6 +11,17 @@ This flake packages the official Porthole Linux release binary for NixOS (ELF pa
 - NixOS (or Nix) with flakes enabled
 - `x86_64-linux` (upstream also ships `aarch64-linux`; hash is not pinned in this flake yet)
 
+## What you need to do on NixOS
+
+1. Enable flakes (if you have not already) in your NixOS configuration:
+   ```nix
+   nix.settings.experimental-features = [ "nix-command" "flakes" ];
+   ```
+2. Add this flake input and enable `programs.porthole.enable = true` (see NixOS/Home Manager examples below), then rebuild.
+3. Run `porthole` (GUI) or use the CLI.
+4. When Porthole asks for administrator permissions to add firewall rules for a session, approve it. This is how it opens the needed local firewall access for the selected game ports.
+5. No router port forwarding is required. Both host and friend must be connected through Porthole (host shares a code, friend connects with that code).
+
 ## Quick run (no install)
 
 From a local checkout:
