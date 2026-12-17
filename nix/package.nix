@@ -107,6 +107,10 @@ stdenv.mkDerivation {
     makeWrapper $out/share/porthole/porthole $out/bin/porthole \
       --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath runtimeLibs}:$out/share/porthole/$archDir"
 
+    # Install desktop entry and icon for application launchers.
+    install -Dm644 $out/share/porthole/org.sestudio.porthole.desktop $out/share/applications/org.sestudio.porthole.desktop
+    install -Dm644 $out/share/porthole/porthole.png $out/share/icons/hicolor/256x256/apps/org.sestudio.porthole.png
+
     runHook postInstall
   '';
 
