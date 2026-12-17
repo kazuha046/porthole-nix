@@ -19,9 +19,8 @@ jobs:
         include:
           - system: x86_64-linux
             runner: ubuntu-latest
-          # aarch64-linux can be enabled when an aarch64 Linux runner is available.
-          # - system: aarch64-linux
-          #   runner: ubuntu-24.04-arm
+          - system: aarch64-linux
+            runner: ubuntu-24.04-arm
 
     steps:
       - name: Checkout
