@@ -1,15 +1,18 @@
 # porthole-nix
 
-> **AI-generated:** This repository (flake, packaging, and documentation) was generated with AI assistance. Review before using in production.
+> **AI-generated:** This repository (flake, packaging, modules, CI, and documentation) was generated with AI assistance. Review before using in production.
 
 Nix flake for [Porthole](https://github.com/SeStudio/porthole) — a desktop/CLI tool that lets friends play multiplayer games together without port forwarding (Steam networking / relay based).
 
 This flake packages the official Porthole Linux release binary for NixOS (ELF patching + runtime libraries), so it runs on NixOS without `steam-run`.
 
+- Repository: https://github.com/kazuha046/porthole-nix
+- Upstream project: https://github.com/SeStudio/porthole
+
 ## Requirements
 
 - NixOS (or Nix) with flakes enabled
-- `x86_64-linux` and `aarch64-linux` (official upstream release assets)
+- `x86_64-linux` or `aarch64-linux` (official upstream release assets)
 
 ## What you need to do on NixOS
 
@@ -30,13 +33,33 @@ From a local checkout:
 nix run .#
 ```
 
-After pushing this flake to GitHub:
+From GitHub:
 
 ```sh
-nix run github:<owner>/porthole-nix
+nix run github:kazuha046/porthole-nix
 ```
 
-> Replace `<owner>/porthole-nix` with the actual GitHub path to this flake repository.
+## Binary cache (Cachix)
+
+This flake includes Cachix configuration for `kazuha046.cachix.org`.
+
+- Public key: `kazuha046.cachix.org-1:3SMPktyoEKDsELSFbxZEi7zgWUP8LFKhCYQBIZJsJ1k=`
+- Substituter: `https://kazuha046.cachix.org`
+
+When you use this flake, Nix may prompt to trust/use the flake's configured substituter (because `nixConfig` is set in `flake.nix`). If you want to configure it manually on NixOS:
+
+```nix
+{
+  nix.settings = {
+    substituters = [ "https://kazuha046.cachix.org" ];
+    trusted-public-keys = [
+      "kazuha046.cachix.org-1:3SMPktyoEKDsELSFbxZEi7zgWUP8LFKhCYQBIZJsJ1k="
+    ];
+  };
+}
+```
+
+> Note: The GitHub Actions workflow in this repo can push builds to Cachix. It requires a repository secret named `CACHIX_AUTH_TOKEN` (write/read token). It does **not** use GitHub Pages for the binary cache.
 
 ## Install / enable on NixOS (system module)
 
@@ -47,13 +70,14 @@ Add this flake as an input and enable the module:
 {
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    porthole.url = "github:<owner>/porthole-nix";
+    porthole.url = "github:kazuha046/porthole-nix";
     # Optional: keep porthole's nixpkgs in sync with yours
     # porthole.inputs.nixpkgs.follows = "nixpkgs";
   };
 
   outputs = { nixpkgs, porthole, ... }: {
     nixosConfigurations.my-host = nixpkgs.lib.nixosSystem {
+      system = "x86_64-linux";
       modules = [
         porthole.nixosModules.default
         ({ ... }: {
@@ -81,7 +105,7 @@ After rebuild, `porthole` is available in `PATH`.
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     home-manager.url = "github:nix-community/home-manager";
-    porthole.url = "github:<owner>/porthole-nix";
+    porthole.url = "github:kazuha046/porthole-nix";
   };
 
   outputs = { nixpkgs, home-manager, porthole, ... }: {
@@ -166,9 +190,19 @@ porthole connect <CODE>
 
 - **Self-updates:** the upstream portable self-update marker is removed in the Nix store package (Nix store is read-only). Update by updating this flake/package.
 
+## Project layout
+
+- `flake.nix` — flake outputs (packages/apps/modules/overlay + Cachix nixConfig)
+- `nix/package.nix` — Porthole package definition
+- `nix/modules/nixos.nix` — NixOS module (`programs.porthole`)
+- `nix/modules/home-manager.nix` — Home Manager module (`programs.porthole`)
+- `.github/workflows/ci.yml` — CI build/check and Cachix push
+- `devenv.nix` / `devenv.yaml` — local devenv config (optional)
+
 ## Development
 
 ```sh
+nix flake check --all-systems
 nix build .#
 ./result/bin/porthole --help
 nix run .# -- --version
@@ -176,7 +210,7 @@ nix run .# -- --version
 
 ## Packaging details
 
-- Source: official GitHub release asset `porthole-<version>-linux-x86_64.zip`
+- Source: official GitHub release assets (`porthole-<version>-linux-x86_64.zip`, `porthole-<version>-linux-aarch64.zip`)
 - Packaging method: prebuilt binary + `autoPatchelfHook` + runtime `LD_LIBRARY_PATH` wrapper
 - License: Porthole is GPL-3.0-or-later (see upstream). Branding/assets have separate upstream terms.
 
