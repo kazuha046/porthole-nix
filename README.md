@@ -9,7 +9,7 @@ This flake packages the official Porthole Linux release binary for NixOS (ELF pa
 ## Requirements
 
 - NixOS (or Nix) with flakes enabled
-- `x86_64-linux` (upstream also ships `aarch64-linux`; hash is not pinned in this flake yet)
+- `x86_64-linux` and `aarch64-linux` (official upstream release assets)
 
 ## What you need to do on NixOS
 

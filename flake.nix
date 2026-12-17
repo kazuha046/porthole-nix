@@ -22,7 +22,7 @@
             };
             aarch64-linux = {
               url = "https://github.com/SeStudio/porthole/releases/download/v${version}/porthole-${version}-linux-aarch64.zip";
-              hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="; # TODO: update hash for aarch64
+              hash = "sha256-wfilTak6QWDv7MrDtiWFgtHLtuZSHBioDEZshJHNmJI=";
             };
           };
 
@@ -99,8 +99,7 @@
             description = "Play multiplayer games together without port forwarding";
             homepage = "https://github.com/SeStudio/porthole";
             license = with lib.licenses; [ gpl3Plus ];
-            # aarch64-linux release exists upstream, but the hash is not pinned yet.
-            platforms = [ "x86_64-linux" ];
+            platforms = [ "x86_64-linux" "aarch64-linux" ];
             mainProgram = "porthole";
             sourceProvenance = with lib.sourceTypes; [ binaryNativeCode ];
           };
